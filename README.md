@@ -4,7 +4,7 @@
 
 <!-- at-a-glance -->
 > **A high-throughput ingest gateway for security events, backpressure-safe under load.**  
-> **Result:** 35 Go tests across 14 files, race-clean; **automated containment measured end to end**: a detection becomes a gateway block in about 1 ms on loopback, with 0 of 201 hostile requests let through afterwards. A k6 load test and an injected-attack check run in GitHub Actions on every push (`Stack` workflow).  
+> **Result:** 35 Go tests across 14 files, race-clean; **automated containment measured end to end**: a detection becomes a gateway block in about 1 ms on loopback, with 0 of 201 hostile requests let through afterwards; through the whole pipeline (Kafka, the Java detector, the responder) in Docker, time to detect 10 ms and time to contain 19 ms, 0 of 200 through afterwards. A k6 load test and an injected-attack check run in GitHub Actions on every push (`Stack` workflow).  
 > **Mutation score:** **95%** test efficacy: of the 74 injected bugs in code the tests reach, 70 are caught; the 4 that survive change nothing observable (three are `< 1` versus `<= 1` on a value clamped to 1; one starts one extra worker). 73% of the 102 possible mutations are reached; the rest sit in the two `main` wiring files (gremlins, 28 Nov 2026).  
 > **Reproduce:** `go test ./...   # load test: see loadtest/`  
 > ![CI](https://github.com/fhionnghaile/aegis-gateway/actions/workflows/ci.yml/badge.svg) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Fhionnghaile/aegis-gateway/badge)](https://scorecard.dev/viewer/?uri=github.com/Fhionnghaile/aegis-gateway)
@@ -61,7 +61,9 @@ Redpanda, the Java detector and the responder fed from the `detections` topic, a
 `bash e2e/run.sh` warms the loop with a canary attack, then times one flood: **time to detect**
 (threshold crossed to detection published), **time to contain** (detection to first refusal), how many
 hostile events got in before the block, and none after. Results are saved in `e2e/results/`.
-Results (29 Nov 2026, Docker Desktop on a laptop): time to detect 10 ms, time to contain 19 ms, 53 hostile events in before the block (50 needed to trigger the rule), 0 of 200 after ([e2e-20261129T073330Z.md](e2e/results/e2e-20261129T073330Z.md)). **Limits:** the guard keys on the TCP peer address, so behind a load balancer
+Results (29 Nov 2026, Docker Desktop on a laptop): time to detect 10 ms, time to contain 19 ms, 53 hostile events in before the block (50 needed to trigger the rule), 0 of 200 after ([e2e-20261129T073330Z.md](e2e/results/e2e-20261129T073330Z.md)).
+
+**Limits:** the guard keys on the TCP peer address, so behind a load balancer
 (one address for every client) set `AEGIS_GUARD_THRESHOLD=0`; blocking a `source` is only as strong
 as the source identity, which is self-asserted until per-sensor authentication lands (threat model F1).
 
