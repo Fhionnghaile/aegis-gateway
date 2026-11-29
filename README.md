@@ -1,5 +1,7 @@
 # Aegis Gateway (Go)
 
+[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/Fhionnghaile/aegis-gateway/badge)](https://securityscorecards.dev/viewer/?uri=github.com/Fhionnghaile/aegis-gateway)
+
 <!-- at-a-glance -->
 > **A high-throughput ingest gateway for security events, backpressure-safe under load.**  
 > **Result:** 26 Go tests across 11 files, race-clean; **automated containment measured end to end**: a detection becomes a gateway block in about 1 ms on loopback, with 0 of 201 hostile requests let through afterwards. A k6 load test and an injected-attack check run in GitHub Actions on every push (`Stack` workflow).  
