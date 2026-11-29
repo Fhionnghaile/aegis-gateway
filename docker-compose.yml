@@ -5,7 +5,7 @@ services:
     ports: ["9092:9092"]
   gateway:
     build: {context: ".", args: {}}
-    # build with the kafka tag for the real sink:  docker build --build-arg TAGS=kafka
+    # In-memory sink by default. For the real Kafka sink use Dockerfile.kafka (e2e/ runs the full loop).
     environment:
       AEGIS_ADDR: ":8080"
       # /metrics listens on 9091 inside the compose network only (not published to the host):

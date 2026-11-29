@@ -1,0 +1,14 @@
+# The gateway with the real Kafka sink (build tag "kafka"). The default Dockerfile builds the
+# dependency-free in-memory sink; this one adds segmentio/kafka-go at a pinned version.
+FROM golang:1.24 AS build
+WORKDIR /src
+COPY . .
+RUN go get github.com/segmentio/kafka-go@v0.4.47 && go mod tidy \
+ && CGO_ENABLED=0 go build -tags kafka -ldflags="-s -w" -o /gateway ./cmd/gateway
+
+FROM scratch
+COPY --from=build /gateway /gateway
+COPY schemas /schemas
+USER 65534:65534
+EXPOSE 8080
+ENTRYPOINT ["/gateway"]

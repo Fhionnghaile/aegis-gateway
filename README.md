@@ -49,7 +49,19 @@ aegis-detector --(detection JSON)--> responder --POST /admin/block--> gateway --
 | Built-in guard (invalid-event flood) | blocked on the 21st request (5 ms from the flood's start) | 0 | none |
 
 The CI `Stack` workflow repeats the detector path against the real containers and posts the numbers
-to the job summary. **Limits:** the guard keys on the TCP peer address, so behind a load balancer
+to the job summary. Run on a Windows laptop through Docker Desktop (29 Nov 2026,
+`loadtest/contain-check.sh`), the same check gave: block confirmed 279 ms after the detection was
+sent, first refusal at 548 ms, 0 of 200 hostile requests through, healthy sensor unaffected. The
+responder's own block call took 16 ms; most of the remainder is likely the measuring side (a new
+`curl` process per request and Docker Desktop's port forwarding), which is why the figure above is
+quoted from loopback.
+
+**End to end, the whole loop** (`e2e/`): gateway built with the Kafka sink (`Dockerfile.kafka`),
+Redpanda, the Java detector and the responder fed from the `detections` topic, all in Docker.
+`bash e2e/run.sh` warms the loop with a canary attack, then times one flood: **time to detect**
+(threshold crossed to detection published), **time to contain** (detection to first refusal), how many
+hostile events got in before the block, and none after. Results are saved in `e2e/results/`.
+Results (29 Nov 2026, Docker Desktop on a laptop): time to detect 10 ms, time to contain 19 ms, 53 hostile events in before the block (50 needed to trigger the rule), 0 of 200 after ([e2e-20261129T073330Z.md](e2e/results/e2e-20261129T073330Z.md)). **Limits:** the guard keys on the TCP peer address, so behind a load balancer
 (one address for every client) set `AEGIS_GUARD_THRESHOLD=0`; blocking a `source` is only as strong
 as the source identity, which is self-asserted until per-sensor authentication lands (threat model F1).
 

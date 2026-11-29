@@ -1,0 +1,44 @@
+# The whole Aegis loop, end to end, on one machine:
+#   sensor --HTTP--> gateway --Kafka events.raw--> detector --Kafka detections--> bridge (rpk | responder)
+#        --POST /admin/block--> gateway --> 403 for the hostile sensor
+# Run with e2e/run.sh (it builds, measures and tears down). Expects the detector repo checked out at
+# AEGIS_DETECTOR_DIR (default: its folder beside this repo in the Aegis showcase layout).
+name: aegis-e2e
+services:
+  redpanda:
+    image: redpandadata/redpanda:v24.2.7
+    command: ["redpanda","start","--overprovisioned","--smp","1","--memory","1G","--kafka-addr","PLAINTEXT://0.0.0.0:9092","--advertise-kafka-addr","PLAINTEXT://redpanda:9092"]
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster health | grep -q 'Healthy:.*true'"]
+      interval: 2s
+      retries: 60
+  topics:
+    image: redpandadata/redpanda:v24.2.7
+    entrypoint: ["/bin/bash","-c","rpk topic create events.raw detections -X brokers=redpanda:9092 || true"]
+    depends_on: { redpanda: { condition: service_healthy } }
+  gateway:
+    build: { context: .., dockerfile: Dockerfile.kafka }
+    environment:
+      AEGIS_ADDR: ":8080"
+      AEGIS_ADMIN_ADDR: ":9091"
+      AEGIS_KAFKA_BROKERS: "redpanda:9092"
+      AEGIS_TOPIC: "events.raw"
+      AEGIS_GUARD_THRESHOLD: "0"   # the attack sends valid events; the guard is for invalid floods
+    ports: ["127.0.0.1:8080:8080"]
+    depends_on: { topics: { condition: service_completed_successfully } }
+  detector:
+    build: { context: "${AEGIS_DETECTOR_DIR:-../../../02 Detection Consumer (Java or Scala)/detector}" }
+    environment:
+      AEGIS_KAFKA_BROKERS: "redpanda:9092"
+    depends_on: { topics: { condition: service_completed_successfully } }
+  bridge:
+    build: { context: .., dockerfile: e2e/bridge.Dockerfile }
+    environment:
+      AEGIS_ADMIN_URL: "http://gateway:9091"
+    depends_on: [gateway, topics]
+  attacker:
+    image: alpine:3.20
+    profiles: ["attack"]
+    volumes: ["./attack.sh:/attack.sh:ro"]
+    entrypoint: ["/bin/sh","-c","apk add -q --no-cache curl bash coreutils >/dev/null && bash /attack.sh"]
+    depends_on: [gateway]
