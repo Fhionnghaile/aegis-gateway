@@ -4,7 +4,8 @@
 
 <!-- at-a-glance -->
 > **A high-throughput ingest gateway for security events, backpressure-safe under load.**  
-> **Result:** 26 Go tests across 11 files, race-clean; **automated containment measured end to end**: a detection becomes a gateway block in about 1 ms on loopback, with 0 of 201 hostile requests let through afterwards. A k6 load test and an injected-attack check run in GitHub Actions on every push (`Stack` workflow).  
+> **Result:** 35 Go tests across 14 files, race-clean; **automated containment measured end to end**: a detection becomes a gateway block in about 1 ms on loopback, with 0 of 201 hostile requests let through afterwards. A k6 load test and an injected-attack check run in GitHub Actions on every push (`Stack` workflow).  
+> **Mutation score:** **95%** test efficacy: of the 74 injected bugs in code the tests reach, 70 are caught; the 4 that survive change nothing observable (three are `< 1` versus `<= 1` on a value clamped to 1; one starts one extra worker). 73% of the 102 possible mutations are reached; the rest sit in the two `main` wiring files (gremlins, 28 Nov 2026).  
 > **Reproduce:** `go test ./...   # load test: see loadtest/`  
 > ![CI](https://github.com/fhionnghaile/aegis-gateway/actions/workflows/ci.yml/badge.svg) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Fhionnghaile/aegis-gateway/badge)](https://scorecard.dev/viewer/?uri=github.com/Fhionnghaile/aegis-gateway)
 >

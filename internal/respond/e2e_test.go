@@ -6,6 +6,8 @@ package respond_test
 
 import (
 	"bytes"
+	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -145,3 +147,46 @@ func TestResponderPolicyIgnoresWhatItShould(t *testing.T) {
 }
 
 func ms(d time.Duration) float64 { return float64(d.Microseconds()) / 1000 }
+
+// Edge cases aimed at mutation-testing survivors (28 Nov 2026).
+func TestResponderDefaultsArrayInputTimingAndErrors(t *testing.T) {
+	r := respond.New("http://127.0.0.1:1/")
+	if r.Client.Timeout != 5*time.Second || r.AdminURL != "http://127.0.0.1:1" || r.MinSeverity != "high" {
+		t.Fatalf("defaults: %+v", r)
+	}
+	if p := respond.DefaultPolicy(); p["sensor-flood"] != (respond.Action{Kind: "source", TTLSeconds: 900}) ||
+		p["sensor-forgery"] != (respond.Action{Kind: "source", TTLSeconds: 3600}) || p["gateway-abuse-ip"] != (respond.Action{Kind: "ip", TTLSeconds: 900}) {
+		t.Fatalf("policy: %+v", p)
+	}
+	st := newStack(t, 20)
+	arr := `[{"rule_id":"sensor-flood","severity":"critical","group_key":"s1"},{"rule_id":"gateway-abuse-ip","severity":"high","group_key":"10.1.1.1"}]`
+	resp, err := http.Post(st.resp.URL+"/detections", "application/json", strings.NewReader(arr))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []map[string]any
+	_ = json.NewDecoder(resp.Body).Decode(&out)
+	resp.Body.Close()
+	if len(out) != 2 || out[0]["key"] != "source:s1" || out[1]["key"] != "ip:10.1.1.1" || out[1]["outcome"] != "blocked" {
+		t.Fatalf("array input: %+v", out)
+	}
+	if ms := out[0]["took_ms"].(float64); ms <= 0 || ms >= 1000 {
+		t.Fatalf("took_ms %v should be milliseconds, well under a second on loopback", ms)
+	}
+	for _, body := range []string{"", "[", "{"} {
+		r2, _ := http.Post(st.resp.URL+"/detections", "application/json", strings.NewReader(body))
+		r2.Body.Close()
+		if r2.StatusCode != http.StatusBadRequest {
+			t.Fatalf("body %q: got %d, want 400", body, r2.StatusCode)
+		}
+	}
+	// Gateway unreachable, or refusing: the responder reports an error, never "blocked".
+	if res := respond.New("http://127.0.0.1:1").Handle(context.Background(), respond.Detection{RuleID: "sensor-flood", Severity: "high", GroupKey: "x"}); !strings.HasPrefix(res.Outcome, "error:") {
+		t.Fatalf("unreachable gateway: %q", res.Outcome)
+	}
+	bad := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(500) }))
+	defer bad.Close()
+	if res := respond.New(bad.URL).Handle(context.Background(), respond.Detection{RuleID: "sensor-flood", Severity: "high", GroupKey: "x"}); res.Outcome != "error: gateway answered 500" {
+		t.Fatalf("gateway 500: %q", res.Outcome)
+	}
+}

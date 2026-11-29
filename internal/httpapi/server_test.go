@@ -1,6 +1,8 @@
 package httpapi
 
 import (
+	"encoding/json"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -147,5 +149,37 @@ func TestAdminBlockUnblockAndValidation(t *testing.T) {
 	if !strings.Contains(do(admin, "POST", "/admin/unblock", `{"key":"source:s1"}`).Body.String(), `"removed":true`) ||
 		post(pub, `{"source":"s1","type":"b"}`).Code != http.StatusAccepted {
 		t.Fatal("unblock failed")
+	}
+}
+
+// TTL bounds on /admin/block: missing, negative or over 7 days falls back to 15 minutes.
+func TestAdminBlockTTLBounds(t *testing.T) {
+	v, _ := event.NewSchemaValidator("")
+	bl := contain.NewBlocklist()
+	now := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
+	bl.Now = func() time.Time { return now }
+	admin := New(v, ingest.NewQueue(10), &metrics.Metrics{}).WithContainment(bl, nil).AdminHandler()
+	for ttl, want := range map[int]time.Duration{0: 900 * time.Second, -5: 900 * time.Second, 604800: 604800 * time.Second, 604801: 900 * time.Second, 60: time.Minute} {
+		wr := httptest.NewRecorder()
+		admin.ServeHTTP(wr, httptest.NewRequest("POST", "/admin/block", strings.NewReader(fmt.Sprintf(`{"key":"source:s%d","ttl_seconds":%d}`, ttl, ttl))))
+		var e contain.Entry
+		if err := json.Unmarshal(wr.Body.Bytes(), &e); err != nil || e.Until.Sub(e.At) != want {
+			t.Fatalf("ttl %d: got %v, want %v (%v)", ttl, e.Until.Sub(e.At), want, err)
+		}
+	}
+}
+
+// A peer address without a port (some proxies, unix sockets) is still blockable.
+func TestBlockedClientWithoutPortInRemoteAddr(t *testing.T) {
+	v, _ := event.NewSchemaValidator("")
+	bl := contain.NewBlocklist()
+	bl.Block("ip:10.9.9.9", "t", time.Minute)
+	h := New(v, ingest.NewQueue(10), &metrics.Metrics{}).WithContainment(bl, nil).Handler()
+	r := httptest.NewRequest("POST", "/events", strings.NewReader(`{"source":"a","type":"b"}`))
+	r.RemoteAddr = "10.9.9.9"
+	wr := httptest.NewRecorder()
+	h.ServeHTTP(wr, r)
+	if wr.Code != http.StatusForbidden {
+		t.Fatalf("got %d, want 403", wr.Code)
 	}
 }
